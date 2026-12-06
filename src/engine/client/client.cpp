@@ -2267,6 +2267,7 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 					if(SnapSize < 0)
 					{
 						log_error("snap", " delta unpack failed. error=%d", SnapSize);
+						SnapshotDelta()->DebugDumpDelta(pDeltaData, DeltaSize);
 						return;
 					}
 					if(!TmpBuffer3.AsSnapshot()->IsValid(SnapSize))
