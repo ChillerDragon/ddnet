@@ -2115,8 +2115,29 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 				return;
 			}
 
+			const char *pMsgName = "";
+			switch(Msg)
+			{
+			case NETMSG_SNAP:
+				pMsgName = "NETMSG_SNAP";
+				break;
+			case NETMSG_SNAPEMPTY:
+				pMsgName = "NETMSG_SNAPEMPTY";
+				break;
+			case NETMSG_SNAPSINGLE:
+				pMsgName = "NETMSG_SNAPSINGLE";
+				break;
+			}
+
 			int GameTick = Unpacker.GetInt();
 			int DeltaTick = GameTick - Unpacker.GetInt();
+
+			if(g_Config.m_DebugSnap)
+			{
+				log_info("snap", "got msg %s (set dbg_snap 0 to silence)", pMsgName);
+				log_info("snap", " gametick=%d", GameTick);
+				log_info("snap", " deltatick=%d (after subtraction from gametick)", GameTick);
+			}
 
 			int NumParts = 1;
 			int Part = 0;
@@ -2134,10 +2155,47 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 				PartSize = Unpacker.GetInt();
 			}
 
+			int RemainingPackerSize = Unpacker.RemainingSize();
 			const char *pData = (const char *)Unpacker.GetRaw(PartSize);
+			if(Unpacker.Error())
+			{
+				log_error("snap", " unpacker err");
+				log_error("snap", "  tried to read %d bytes", PartSize);
+				log_error("snap", "  and the packer only has %d bytes left", RemainingPackerSize);
+				return;
+			}
+			if(NumParts < 1 || NumParts > CSnapshot::MAX_PARTS)
+			{
+				log_error("snap", " numparts=%d oob", NumParts);
+				return;
+			}
+			if(Part < 0 || Part >= NumParts)
+			{
+				log_error("snap", " part=%d oob", Part);
+				return;
+			}
+			if(PartSize < 0 || PartSize > MAX_SNAPSHOT_PACKSIZE)
+			{
+				log_error("snap", " partsize=%d oob", PartSize);
+				return;
+			}
+
 			if(Unpacker.Error() || NumParts < 1 || NumParts > CSnapshot::MAX_PARTS || Part < 0 || Part >= NumParts || PartSize < 0 || PartSize > MAX_SNAPSHOT_PACKSIZE)
 			{
 				return;
+			}
+
+			if(GameTick < m_aCurrentRecvTick[Conn] && GameTick <= m_aAckGameTick[Conn])
+			{
+				if(g_Config.m_DebugSnap)
+				{
+					log_info(
+						"snap",
+						" ignore old snap with gametick %d expected it to be newer than %d and %d",
+						GameTick,
+						m_aCurrentRecvTick[Conn],
+						m_aAckGameTick[Conn]);
+				}
 			}
 
 			// Check m_aAckGameTick to see if we already got a snapshot for that tick
@@ -2208,18 +2266,18 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket, int Conn, bool Dummy)
 					const int SnapSize = SnapshotDelta()->UnpackDelta(pDeltaShot, &TmpBuffer3, pDeltaData, DeltaSize);
 					if(SnapSize < 0)
 					{
-						dbg_msg("client", "delta unpack failed. error=%d", SnapSize);
+						log_error("snap", " delta unpack failed. error=%d", SnapSize);
 						return;
 					}
 					if(!TmpBuffer3.AsSnapshot()->IsValid(SnapSize))
 					{
-						dbg_msg("client", "snapshot invalid. SnapSize=%d, DeltaSize=%d", SnapSize, DeltaSize);
+						log_error("snap", " snapshot invalid. SnapSize=%d, DeltaSize=%d", SnapSize, DeltaSize);
 						return;
 					}
 
 					if(Msg != NETMSG_SNAPEMPTY && TmpBuffer3.AsSnapshot()->Crc() != Crc)
 					{
-						log_error("client", "snapshot crc error #%d - tick=%d wantedcrc=%d gotcrc=%d compressed_size=%d delta_tick=%d",
+						log_error("snap", " snapshot crc error #%d - tick=%d wantedcrc=%d gotcrc=%d compressed_size=%d delta_tick=%d",
 							m_SnapCrcErrors, GameTick, Crc, TmpBuffer3.AsSnapshot()->Crc(), m_aSnapshotIncomingDataSize[Conn], DeltaTick);
 
 						m_SnapCrcErrors++;
