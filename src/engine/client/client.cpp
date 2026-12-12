@@ -1430,6 +1430,8 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 #define GET_STRING(array) str_copy(array, Up.GetString(CUnpacker::SANITIZE_CC | CUnpacker::SKIP_START_WHITESPACES))
 #define GET_INT(integer) (integer) = str_toint(Up.GetString())
 
+	char aHex[512];
+
 	int Token;
 	int PacketNo = 0; // Only used if SavedType == SERVERINFO_EXTENDED
 
@@ -1440,6 +1442,9 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 		log_info("info", " got version '%s' unpack.err=%d", Info.m_aVersion, Up.Error());
 		GET_STRING(Info.m_aName);
 		log_info("info", " got name '%s' unpacker.err=%d", Info.m_aName, Up.Error());
+		str_hex(aHex, sizeof(aHex), Up.RemainingData(), Up.RemainingDataSize());
+		log_info("info", " remaining data: %s", aHex);
+
 		GET_STRING(Info.m_aMap);
 		log_info("info", " got map '%s' unpacker.err=%d", Info.m_aMap, Up.Error());
 
@@ -1453,8 +1458,6 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 		GET_STRING(Info.m_aGameType);
 		log_info("info", " got gametype '%s' unpacker.err=%d", Info.m_aGameType, Up.Error());
 		GET_INT(Info.m_Flags);
-
-		char aHex[512];
 		str_hex(aHex, sizeof(aHex), Up.RemainingData(), Up.RemainingDataSize());
 		log_info("info", " remaining data: %s", aHex);
 
@@ -1511,8 +1514,10 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 	{
 		GET_INT(PacketNo);
 		// 0 needs to be excluded because that's reserved for the main packet.
-		if(PacketNo <= 0 || PacketNo >= 64)
+		if(PacketNo <= 0 || PacketNo >= 64) {
+			log_info("info", "!dropping 0 needs to be excluded because that's reserved for the main packet.");
 			return;
+		}
 	}
 
 	bool DuplicatedPacket = false;
@@ -1582,8 +1587,10 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 
 	if(!Up.Error() || IgnoreError)
 	{
+		log_info("info", "got info");
 		if(!DuplicatedPacket && (!pEntry || !pEntry->m_GotInfo || SavedType >= pEntry->m_Info.m_Type))
 		{
+			log_info("info", " update info token=%d", Token);
 			m_ServerBrowser.OnServerInfoUpdate(*pFrom, Token, &Info);
 		}
 
@@ -1628,6 +1635,19 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 				char aBuf[64];
 				str_format(aBuf, sizeof(aBuf), "got pong from current server, latency=%dms", LatencyMs);
 				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "client", aBuf);
+			}
+			else
+			{
+				int Expected = 0;
+				if(RawType == SERVERINFO_VANILLA)
+				{
+					Expected = m_CurrentServerPingBasicToken;
+				}
+				else if(RawType == SERVERINFO_EXTENDED)
+				{
+					Expected = m_CurrentServerPingToken;
+				}
+				log_error("info", "invalid token=%d expected=%d", Token, Expected);
 			}
 		}
 	}

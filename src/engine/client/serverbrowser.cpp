@@ -948,11 +948,20 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 
 	if(m_ServerlistType == IServerBrowser::TYPE_LAN)
 	{
+
+		log_info("info", "  updating lan entry entry=%p", pEntry);
+
 		if(!pEntry)
 		{
 			NETADDR LookupAddr = Addr;
+
+
+
 			if(Addr.type & NETTYPE_TW7)
 			{
+
+				log_info("info", "   0.7 server");
+
 				// don't add 0.7 server if 0.6 server with the same IP and port already exists
 				LookupAddr.type &= ~NETTYPE_TW7;
 				pEntry = Find(LookupAddr);
@@ -961,6 +970,8 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 			}
 			else
 			{
+				log_info("info", "   0.6 server");
+
 				// replace 0.7 bridge server with 0.6
 				LookupAddr.type |= NETTYPE_TW7;
 				pEntry = Find(LookupAddr);
@@ -977,6 +988,7 @@ void CServerBrowser::OnServerInfoUpdate(const NETADDR &Addr, int Token, const CS
 		Drop = Drop || (pInfo->m_Type == SERVERINFO_EXTENDED && ExtraToken != GetExtraToken(TokenBC));
 		if(Drop)
 		{
+			log_error("info", "       dropping info!! BasicToken=%d GetBasicToken(%d)=%d", BasicToken, TokenBC, GetBasicToken(TokenBC));
 			return;
 		}
 
