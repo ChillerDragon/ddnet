@@ -76,6 +76,8 @@ public:
 
 	int CompleteSize() const { return m_pEnd - m_pStart; }
 	const unsigned char *CompleteData() const { return m_pStart; }
+	const unsigned char *RemainingData() const { return m_pCurrent; }
+	int RemainingDataSize() const { return m_pEnd - m_pCurrent; }
 };
 
 #endif

@@ -1377,11 +1377,21 @@ void CClient::ProcessConnlessPacket(CNetChunk *pPacket)
 		else if(mem_comp(pPacket->m_pData, SERVERBROWSE_INFO_EXTENDED_MORE, sizeof(SERVERBROWSE_INFO_EXTENDED_MORE)) == 0)
 			Type = SERVERINFO_EXTENDED_MORE;
 
+		log_info("info", "got server info of type %d", Type);
+
 		if(Type != -1)
 		{
 			void *pData = (unsigned char *)pPacket->m_pData + sizeof(SERVERBROWSE_INFO);
 			int DataSize = pPacket->m_DataSize - sizeof(SERVERBROWSE_INFO);
 			ProcessServerInfo(Type, &pPacket->m_Address, pData, DataSize);
+		} else {
+			char aHex[152];
+			str_hex(aHex, sizeof(aHex), pPacket->m_pData, std::min(pPacket->m_DataSize, (int)sizeof(SERVERBROWSE_INFO)));
+			char aExpected[152];
+			str_hex(aExpected, sizeof(aExpected), SERVERBROWSE_INFO, sizeof(SERVERBROWSE_INFO));
+			log_info("info", "got invalid type did not match info id");
+			log_info("info", " expected: %s", aExpected);
+			log_info("info", "      got: %s", aHex);
 		}
 	}
 }
@@ -1427,27 +1437,43 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 	if(RawType != SERVERINFO_EXTENDED_MORE)
 	{
 		GET_STRING(Info.m_aVersion);
+		log_info("info", " got version '%s' unpack.err=%d", Info.m_aVersion, Up.Error());
 		GET_STRING(Info.m_aName);
+		log_info("info", " got name '%s' unpacker.err=%d", Info.m_aName, Up.Error());
 		GET_STRING(Info.m_aMap);
+		log_info("info", " got map '%s' unpacker.err=%d", Info.m_aMap, Up.Error());
 
 		if(SavedType == SERVERINFO_EXTENDED)
 		{
 			GET_INT(Info.m_MapCrc);
 			GET_INT(Info.m_MapSize);
+			log_info("info", " expect extended");
 		}
 
 		GET_STRING(Info.m_aGameType);
+		log_info("info", " got gametype '%s' unpacker.err=%d", Info.m_aGameType, Up.Error());
 		GET_INT(Info.m_Flags);
+
+		char aHex[512];
+		str_hex(aHex, sizeof(aHex), Up.RemainingData(), Up.RemainingDataSize());
+		log_info("info", " remaining data: %s", aHex);
+
+		log_info("info", " got flags %d unpacker.err=%d", Info.m_Flags, Up.Error());
 		GET_INT(Info.m_NumPlayers);
+		log_info("info", " got numplayers %d unpacker.err=%d", Info.m_NumPlayers, Up.Error());
 		GET_INT(Info.m_MaxPlayers);
+		log_info("info", " got maxplayers %d unpacker.err=%d", Info.m_MaxPlayers, Up.Error());
 		GET_INT(Info.m_NumClients);
+		log_info("info", " got numclients %d unpacker.err=%d", Info.m_NumClients, Up.Error());
 		GET_INT(Info.m_MaxClients);
+		log_info("info", " got maxclients %d", Info.m_MaxClients);
 
 		// don't add invalid info to the server browser list
 		if(Info.m_NumClients < 0 || Info.m_MaxClients < 0 ||
 			Info.m_NumPlayers < 0 || Info.m_MaxPlayers < 0 ||
 			Info.m_NumPlayers > Info.m_NumClients || Info.m_MaxPlayers > Info.m_MaxClients)
 		{
+			log_error("info", "invalid info!! negative player amount or more players than max");
 			return;
 		}
 
@@ -1492,6 +1518,7 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 	bool DuplicatedPacket = false;
 	if(SavedType == SERVERINFO_EXTENDED)
 	{
+		log_info("info", " expecting extra info reserved");
 		Up.GetString(); // extra info, reserved
 
 		uint64_t Flag = (uint64_t)1 << PacketNo;
@@ -1504,6 +1531,7 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 	{
 		CServerInfo::CClient Client = {};
 		GET_STRING(Client.m_aName);
+		log_info("info", " got client name '%s'", Client.m_aName);
 		if(Up.Error())
 		{
 			// Packet end, no problem unless it happens during one
@@ -1512,15 +1540,20 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 			break;
 		}
 		GET_STRING(Client.m_aClan);
+		log_info("info", " got client clan '%s'", Client.m_aClan);
 		GET_INT(Client.m_Country);
+		log_info("info", " got client country %d", Client.m_Country);
 		if(!in_range(Client.m_Country, CountryCode::MINIMUM, CountryCode::MAXIMUM))
 		{
 			Client.m_Country = CountryCode::DEFAULT;
 		}
 		GET_INT(Client.m_Score);
+		log_info("info", " got client score %d", Client.m_Score);
 		GET_INT(Client.m_Player);
+		log_info("info", " got client player %d", Client.m_Player);
 		if(SavedType == SERVERINFO_EXTENDED)
 		{
+			log_info("info", " expecting player extra info reserved");
 			Up.GetString(); // extra info, reserved
 		}
 		if(!Up.Error())
@@ -1542,6 +1575,10 @@ void CClient::ProcessServerInfo(int RawType, NETADDR *pFrom, const void *pData, 
 	}
 
 	str_clean_whitespaces(Info.m_aName);
+
+	if(Up.Error()) {
+		log_error("info", "got unpacker error");
+	}
 
 	if(!Up.Error() || IgnoreError)
 	{
